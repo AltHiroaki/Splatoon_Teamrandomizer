@@ -1,0 +1,19 @@
+# Ignore everything by default.
+*
+
+# Keep this file itself.
+!.gitignore
+
+# Keep the website entry files.
+!index.html
+!style.css
+!script.js
+
+# Keep static assets if you add them.
+!assets/
+!assets/**
+
+# Keep common public files if you add them.
+!favicon.ico
+!robots.txt
+!sitemap.xml

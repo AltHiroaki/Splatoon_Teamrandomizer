@@ -6,15 +6,19 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnMakeDraft = document.getElementById('btnMakeDraft');
     const inputData = document.getElementById('inputData');
     const resultSection = document.getElementById('resultSection');
-    const outputContainer = document.getElementById('outputContainer');
     const resultTitle = document.getElementById('resultTitle');
 
     // チーム作成ボタン
     btnMakeTeams.addEventListener('click', () => {
         const players = parseInput(inputData.value);
         if (players.length === 0) return;
+        if (players.length < 4) {
+            alert("人数が足りません。最低4人必要です。");
+            return;
+        }
 
         const teams = createBalancedTeams(players);
+        if (!teams) return;
         renderTeamsTable(teams);
         
         resultTitle.textContent = "チーム分け結果";
@@ -47,23 +51,28 @@ function parseInput(text) {
     const lines = text.trim().split('\n');
     const players = [];
 
-    lines.forEach((line, index) => {
+    lines.forEach((line) => {
+        const trimmed = line.trim();
+        if (!trimmed) return;
+
         // タブまたはスペースで区切る
         // Excelからのコピペは通常タブ区切り
-        let parts = line.split(/\t/);
+        let parts = trimmed.split(/\t/);
         
         // もしタブがなければスペース区切りを試す（念の為）
         if (parts.length < 2) {
-            parts = line.trim().split(/\s+/);
+            const m = trimmed.match(/^(.*\S)\s+([^\s]+)$/);
+            if (!m) return;
+            parts = [m[1], m[2]];
         }
 
         if (parts.length >= 2) {
             const name = parts[0].trim();
             // カンマや全角数字が入っている場合の対策をして数値化
-            const powerStr = parts[1].replace(/,/g, '').replace(/[０-９]/g, s => String.fromCharCode(s.charCodeAt(0) - 0xFEE0));
+            const powerStr = normalizePowerText(parts[1]);
             const power = parseFloat(powerStr);
 
-            if (!isNaN(power)) {
+            if (name && !isNaN(power)) {
                 players.push({ name, power });
             }
         }
@@ -86,8 +95,7 @@ function parseInput(text) {
 function createBalancedTeams(players) {
     const teamCount = Math.floor(players.length / 4); // 4人チームを作る
     if (teamCount < 1) {
-        alert("人数が足りません。最低4人必要です。");
-        return [];
+        return null;
     }
 
     // チームの初期化
@@ -152,6 +160,7 @@ function createDraftGroups(players) {
  */
 function renderTeamsTable(data) {
     const { teams, unassignedPlayers } = data;
+    const outputContainer = document.getElementById('outputContainer');
     
     // チーム番号順に並べ直す
     teams.sort((a, b) => a.id - b.id);
@@ -166,7 +175,7 @@ function renderTeamsTable(data) {
             }
             
             // ここに class="name-cell" と class="power-cell" を追加しました
-            html += `<td class="name-cell">${member.name}</td>`;
+            html += `<td class="name-cell">${escapeHtml(member.name)}</td>`;
             html += `<td class="power-cell">${member.power}</td>`;
             
             if (index === 0) {
@@ -182,7 +191,7 @@ function renderTeamsTable(data) {
         html += '<h3>チーム未所属 (調整枠)</h3><table><thead><tr><th>名前</th><th>Xパワー</th></tr></thead><tbody>';
         unassignedPlayers.forEach(p => {
             // ここにも追加
-            html += `<tr><td class="name-cell">${p.name}</td><td class="power-cell">${p.power}</td></tr>`;
+            html += `<tr><td class="name-cell">${escapeHtml(p.name)}</td><td class="power-cell">${p.power}</td></tr>`;
         });
         html += '</tbody></table>';
     }
@@ -195,6 +204,7 @@ function renderTeamsTable(data) {
  */
 function renderDraftTable(groups) {
     const groupNames = ["グループA (上位)", "グループB", "グループC", "グループD (下位)"];
+    const outputContainer = document.getElementById('outputContainer');
     
     let html = '<table><thead><tr><th>グループ</th><th>名前</th><th>Xパワー</th></tr></thead><tbody>';
 
@@ -205,7 +215,7 @@ function renderDraftTable(groups) {
                 html += `<td rowspan="${group.length}" style="vertical-align: middle; font-weight:bold;">${groupNames[i]}</td>`;
             }
             // ここに class="name-cell" と class="power-cell" を追加しました
-            html += `<td class="name-cell">${member.name}</td>`;
+            html += `<td class="name-cell">${escapeHtml(member.name)}</td>`;
             html += `<td class="power-cell">${member.power}</td>`;
             html += `</tr>`;
         });
@@ -213,4 +223,26 @@ function renderDraftTable(groups) {
 
     html += '</tbody></table>';
     outputContainer.innerHTML = html;
+}
+
+function normalizePowerText(value) {
+    return value
+        .trim()
+        .replace(/[，,]/g, '')
+        .replace(/[．。]/g, '.')
+        .replace(/[－ー―]/g, '-')
+        .replace(/[０-９]/g, (s) => String.fromCharCode(s.charCodeAt(0) - 0xFEE0));
+}
+
+function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, (ch) => {
+        const map = {
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#39;',
+        };
+        return map[ch];
+    });
 }
