@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Splatoon3 Team Randomizer</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <div class="background-overlay"></div>
+    
+    <div class="container">
+        <header>
+            <h1>Splatoon3 Team Randomizer</h1>
+            <p>Excelから「名前」と「Xパワー」をコピーして貼り付けてください。</p>
+        </header>
+
+        <main>
+            <section class="input-section">
+                <textarea id="inputData" placeholder="名前	2500&#13;&#10;名前	2400&#13;&#10;..."></textarea>
+                <div class="button-group">
+                    <button id="btnMakeTeams" class="primary-btn">チーム分け作成</button>
+                    <button id="btnMakeDraft" class="secondary-btn">ドラフト用グループ表示</button>
+                </div>
+            </section>
+
+            <section id="resultSection" class="result-section" style="display:none;">
+                <h2 id="resultTitle">結果</h2>
+                <div class="copy-instruction">表をコピーしてExcelに貼り付け可能です</div>
+                <div id="outputContainer"></div>
+            </section>
+        </main>
+
+        <footer>
+            <small>&copy; Splatoon3 Team Randomizer</small>
+        </footer>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
