@@ -10,16 +10,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // チーム作成ボタン
     btnMakeTeams.addEventListener('click', () => {
-        const players = parseInput(inputData.value);
+        const { players, skippedLines } = parseInput(inputData.value);
         if (players.length === 0) return;
         if (players.length < 4) {
-            alert("人数が足りません。最低4人必要です。");
+            alert("人数が足りません。最低4人必要です。" + formatSkippedLines(skippedLines, "\n\n"));
             return;
         }
 
         const teams = createBalancedTeams(players);
         if (!teams) return;
         renderTeamsTable(teams);
+        renderSkippedLines(skippedLines);
         
         resultTitle.textContent = "チーム分け結果";
         resultSection.style.display = 'block';
@@ -27,11 +28,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // ドラフトグループ作成ボタン
     btnMakeDraft.addEventListener('click', () => {
-        const players = parseInput(inputData.value);
+        const { players, skippedLines } = parseInput(inputData.value);
         if (players.length === 0) return;
 
         const groups = createDraftGroups(players);
         renderDraftTable(groups);
+        renderSkippedLines(skippedLines);
 
         resultTitle.textContent = "ドラフト用グループ分け (パワー順)";
         resultSection.style.display = 'block';
@@ -39,17 +41,18 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 /**
- * 入力テキストを解析してプレイヤー配列を返す関数
+ * 入力テキストを解析して、プレイヤー配列と読み取れなかった行を返す関数
  * Excelからのコピペ (タブ区切り) に対応
  */
 function parseInput(text) {
     if (!text.trim()) {
         alert("データを入力してください。");
-        return [];
+        return { players: [], skippedLines: [] };
     }
 
     const lines = text.trim().split('\n');
     const players = [];
+    const skippedLines = [];
 
     lines.forEach((line) => {
         const trimmed = line.trim();
@@ -62,19 +65,20 @@ function parseInput(text) {
         // もしタブがなければスペース区切りを試す（念の為）
         if (parts.length < 2) {
             const m = trimmed.match(/^(.*\S)\s+([^\s]+)$/);
-            if (!m) return;
+            if (!m) {
+                skippedLines.push(trimmed);
+                return;
+            }
             parts = [m[1], m[2]];
         }
 
-        if (parts.length >= 2) {
-            const name = parts[0].trim();
-            // カンマや全角数字が入っている場合の対策をして数値化
-            const powerStr = normalizePowerText(parts[1]);
-            const power = parseFloat(powerStr);
+        const name = parts[0].trim();
+        const power = parsePower(parts[1]);
 
-            if (name && !isNaN(power)) {
-                players.push({ name, power });
-            }
+        if (name && power !== null) {
+            players.push({ name, power });
+        } else {
+            skippedLines.push(trimmed);
         }
     });
 
@@ -85,12 +89,12 @@ function parseInput(text) {
     // パワーの降順（強い順）にソートしておく
     players.sort((a, b) => b.power - a.power);
 
-    return players;
+    return { players, skippedLines };
 }
 
 /**
  * チーム分けアルゴリズム
- * パワー差が最小になるように振り分ける
+ * 強い順に割り当てたあと、メンバーの入れ替えでチーム間のパワー差を縮める
  */
 function createBalancedTeams(players) {
     const teamCount = Math.floor(players.length / 4); // 4人チームを作る
@@ -105,7 +109,6 @@ function createBalancedTeams(players) {
         totalPower: 0
     }));
 
-    const assignedPlayers = [];
     const unassignedPlayers = []; // 余った人
 
     // プレイヤーを強い順から割り当てていく（貪欲法の一種）
@@ -121,14 +124,61 @@ function createBalancedTeams(players) {
 
             targetTeam.members.push(player);
             targetTeam.totalPower += player.power;
-            assignedPlayers.push(player);
         } else {
             // チームに入りきらなかった人（余り）
             unassignedPlayers.push(player);
         }
     });
 
+    reducePowerGap(teams);
+
     return { teams, unassignedPlayers };
+}
+
+/**
+ * 2チーム間で1人ずつ入れ替え、合計パワーの差が縮む組み合わせがなくなるまで繰り返す
+ */
+function reducePowerGap(teams) {
+    let improved = true;
+    while (improved) {
+        improved = false;
+        for (let a = 0; a < teams.length; a++) {
+            for (let b = a + 1; b < teams.length; b++) {
+                if (swapBestPair(teams[a], teams[b])) improved = true;
+            }
+        }
+    }
+    teams.forEach(team => team.members.sort((x, y) => y.power - x.power));
+}
+
+/**
+ * 2チームの差が最も小さくなる1組を入れ替える。差が縮まないときは何もせず false を返す
+ */
+function swapBestPair(teamA, teamB) {
+    const gap = teamA.totalPower - teamB.totalPower;
+    let best = null;
+    let bestGap = Math.abs(gap);
+
+    teamA.members.forEach((memberA, i) => {
+        teamB.members.forEach((memberB, j) => {
+            const moved = memberA.power - memberB.power;
+            const newGap = Math.abs(gap - 2 * moved);
+            // 小数の計算誤差だけの変化は改善とみなさない（無限ループ防止）
+            if (newGap < bestGap - 1e-6) {
+                bestGap = newGap;
+                best = { i, j, moved };
+            }
+        });
+    });
+
+    if (!best) return false;
+
+    const memberA = teamA.members[best.i];
+    teamA.members[best.i] = teamB.members[best.j];
+    teamB.members[best.j] = memberA;
+    teamA.totalPower -= best.moved;
+    teamB.totalPower += best.moved;
+    return true;
 }
 
 /**
@@ -223,6 +273,28 @@ function renderDraftTable(groups) {
 
     html += '</tbody></table>';
     outputContainer.innerHTML = html;
+}
+
+/**
+ * 読み取れなかった行を、結果の上に表示する
+ */
+function renderSkippedLines(skippedLines) {
+    const element = document.getElementById('skippedLines');
+    element.textContent = formatSkippedLines(skippedLines);
+    element.style.display = skippedLines.length > 0 ? 'block' : 'none';
+}
+
+function formatSkippedLines(skippedLines, prefix = '') {
+    if (skippedLines.length === 0) return '';
+    return `${prefix}次の${skippedLines.length}行は読み取れなかったため、含めていません。\n${skippedLines.join('\n')}`;
+}
+
+/**
+ * パワーの文字列を数値にする。数値として読めない場合は null を返す
+ */
+function parsePower(value) {
+    const match = normalizePowerText(value).match(/^(-?\d+(?:\.\d+)?)\s*(?:xp)?$/i);
+    return match ? Number(match[1]) : null;
 }
 
 function normalizePowerText(value) {
