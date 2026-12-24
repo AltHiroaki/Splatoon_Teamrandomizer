@@ -124,6 +124,18 @@ button:active {
     display: inline-block;
 }
 
+/* 読み取れなかった行の表示 */
+.skipped-lines {
+    background: #fff3e0;
+    color: #a34700;
+    padding: 8px 12px;
+    border-radius: 4px;
+    font-size: 0.9em;
+    margin-bottom: 15px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
 /* テーブルスタイル（Excelコピペ用） */
 table {
     width: 100%;
